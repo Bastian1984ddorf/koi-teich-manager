@@ -1,5 +1,5 @@
 name: Koi & Teich Manager
-version: '1.1.0'
+version: '1.2.0'
 slug: koi_manager
 description: Wasserwerte, Fischbestand, Pflege und Home-Assistant-Sensoren
 arch: [amd64, aarch64]
@@ -13,4 +13,5 @@ panel_title: Koi & Teich
 panel_admin: true
 homeassistant_api: true
 backup: cold
+
 stage: experimental

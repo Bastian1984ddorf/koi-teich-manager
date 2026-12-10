@@ -52,6 +52,20 @@ def settings(s):
     ci=int(number(s.get('camera_interval',10),0))
     if ci not in (5,10,15,30,60): raise ValueError('Ungültiges Kamera-Intervall')
     return {'camera':camera,'camera_interval':ci,'references':bool(s.get('references',True)),'name':st(s.get('name','Mein Koiteich'),100) or 'Mein Koiteich','volume':number(s.get('volume',0),0),'mapping':mp,'limits':limits,'interval':interval}
+def photo_value(photo,limit=1500000):
+    if not isinstance(photo,str) or len(photo)>limit or (photo and not re.fullmatch(r'data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+',photo)): raise ValueError('Ungültiges Foto oder Foto zu groß')
+    return photo
+
+def history_photos(items):
+    if not isinstance(items,list) or len(items)>20: raise ValueError('Maximal 20 Verlaufsfotos pro Fisch')
+    result=[]
+    for item in items:
+        photo=photo_value(item['photo'],500000)
+        if not photo: raise ValueError('Foto fehlt')
+        result.append({'id':idval(item['id']) if item.get('id') else uuid.uuid4().hex,'date':date(item['date']),'photo':photo,'note':st(item.get('note',''),500)})
+    if len({x['id'] for x in result})!=len(result): raise ValueError('Doppelte Foto-ID')
+    return result
+
 def record(col,o):
     r={'id':idval(o['id']) if o.get('id') else uuid.uuid4().hex}
     if col=='readings':
@@ -60,9 +74,10 @@ def record(col,o):
         if 'ph' in vals and not 0<=vals['ph']<=14: raise ValueError('pH muss zwischen 0 und 14 liegen')
         r.update(date=date(o.get('date',now())),values=vals,note=st(o.get('note','')),source='HA' if o.get('source')=='HA' else 'Manuell')
     elif col=='fish':
-        photo=o.get('photo','');
-        if not isinstance(photo,str) or len(photo)>1500000 or (photo and not re.fullmatch(r'data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+',photo)): raise ValueError('Ungültiges Foto')
+        photo=photo_value(o.get('photo',''))
         r.update(name=st(o.get('name',''),100),variety=st(o.get('variety',''),100),length=optnum(o.get('length')),weight=optnum(o.get('weight')),sex=st(o.get('sex',''),30),status=st(o.get('status','Aktiv'),30),since=st(o.get('since',''),20),note=st(o.get('note','')),photo=photo,growth=[{'date':date(g['date']),'length':optnum(g.get('length')),'weight':optnum(g.get('weight'))} for g in o.get('growth',[])][-500:])
+        r.update(breeder=st(o.get('breeder',''),100),dealer=st(o.get('dealer',''),100),origin=st(o.get('origin',''),100),hatch_year=optnum(o.get('hatch_year')),price=optnum(o.get('price')),photos=history_photos(o.get('photos',[])))
+        if r['hatch_year'] is not None and (r['hatch_year']%1 or not 1900<=r['hatch_year']<=datetime.now().year): raise ValueError('Ungültiges Schlupfjahr')
         if not r['name']: raise ValueError('Name fehlt')
     elif col=='logs':
         r.update(date=date(o.get('date',now())),kind=st(o.get('kind',''),80),amount=optnum(o.get('amount')),unit=st(o.get('unit',''),20),note=st(o.get('note','')),fish=st(o.get('fish',''),100))
@@ -167,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('X-Koi-Request')!='1' or self.headers.get('Content-Type','').split(';')[0]!='application/json': return self.send(403,{'error':'Ungültige Anfrage'})
         try:
             size=int(self.headers.get('Content-Length',0));
-            if not 0<size<=30_000_000: raise ValueError('Datei zu groß oder leer')
+            if not 0<size<=100_000_000: raise ValueError('Datei zu groß oder leer')
             o=json.loads(self.rfile.read(size)); p=urlsplit(self.path).path.rstrip('/')
             if p=='/api/sync': return self.send(200,sync())
             with LOCK:
