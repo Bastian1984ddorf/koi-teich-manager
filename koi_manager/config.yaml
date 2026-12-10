@@ -13,5 +13,4 @@ panel_title: Koi & Teich
 panel_admin: true
 homeassistant_api: true
 backup: cold
-
-stage: beta
+stage: experimental
